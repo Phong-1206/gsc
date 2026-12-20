@@ -23,8 +23,8 @@ MCP server cho Google Search Console. Cho phép agent (Claude Code, Cursor, Code
 ### 1. Môi trường
 
 ```bash
-git clone <repo-url> gsc-mcp
-cd gsc-mcp
+git clone https://github.com/Phong-1206/gsc
+cd gsc
 python -m venv .venv
 ```
 
