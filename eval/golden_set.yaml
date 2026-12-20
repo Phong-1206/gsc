@@ -1,0 +1,197 @@
+# Golden set: câu hỏi + tool mong đợi. accept[0] là tool lý tưởng;
+# các tool còn lại trong accept vẫn tính PASS. accept: [] = model KHÔNG được gọi tool.
+
+meta:
+  version: 1
+  site_url: "sc-domain:dlteam.io.vn"
+
+cases:
+  # ── Nhóm L: gsc_list_properties (3) ──
+  - id: L01
+    prompt: "Mình có những property nào trong Search Console?"
+    accept: [gsc_list_properties]
+    why: "Hỏi danh sách property"
+
+  - id: L02
+    prompt: "Site nào đang được kết nối với tài khoản Google này?"
+    accept: [gsc_list_properties]
+    why: "Diễn đạt khác của L01 — kiểm tra model không bị lừa bởi từ 'site'"
+
+  - id: L03
+    prompt: "Hiện trong tài khoản tôi có những kết nối với những trang web nào"
+    accept: [gsc_list_properties]
+    why: "'kết nối với trang web' — không dùng từ 'property'"
+
+  # ── Nhóm S: gsc_search_performance (7) ──
+  - id: S01
+    prompt: "Top 10 từ khoá mang nhiều click nhất 28 ngày qua?"
+    accept: [gsc_search_performance]
+    why: "Baseline — sort mặc định theo clicks"
+
+  - id: S02
+    prompt: "Trang nào có nhiều impression nhất tháng trước?"
+    accept: [gsc_search_performance]
+    expect_args:
+      dimension: page
+      days_between: [28, 31]
+    why: "dimension=page"
+
+  - id: S03
+    prompt: "Lưu lượng từ Việt Nam trong 7 ngày gần đây thế nào?"
+    accept: [gsc_search_performance]
+    why: "dimension=country hoặc filter country"
+
+  - id: S04
+    prompt: "Tỉ lệ click (CTR) trung bình của site là bao nhiêu?"
+    accept: [gsc_search_performance]
+    expect_args:
+      dimension_in: [query, date, country]   # "CTR của site" ≠ tách theo device
+    why: "CTR tổng của site — grouping theo device làm sai nghĩa"
+
+  - id: S05
+    prompt: "So sánh traffic mobile và desktop tháng này?"
+    accept: [gsc_search_performance]
+    expect_args:
+      dimension: device
+      days_between: [28, 31]
+    why: "mobile vs desktop → device; 'tháng này' ≈ 30 ngày"
+
+  - id: S06
+    prompt: "Cho mình xem xu hướng click theo từng ngày trong 14 ngày qua"
+    accept: [gsc_search_performance]
+    why: "dimension=date"
+
+  - id: S07
+    prompt: "Trang nào đang được chú ý nhất trong 7 ngày qua?"
+    accept: [gsc_search_performance]
+    why: "dimension=page, days=7; 'chú ý nhất' = nhiều click/impression"
+
+  # ── Nhóm I: gsc_inspect_url (4) ──
+  - id: I01
+    prompt: "URL https://dlteam.io.vn/ đã được Google index chưa?"
+    accept: [gsc_inspect_url]
+    why: "Baseline — có URL cụ thể"
+
+  - id: I02
+    prompt: "Vì sao trang https://dlteam.io.vn/qr-code không lên Google?"
+    accept: [gsc_inspect_url]
+    why: "Chẩn đoán index — dễ bị nhầm sang search_performance"
+
+  - id: I03
+    prompt: "Google crawl lần cuối trang chủ của mình khi nào?"
+    accept: [gsc_inspect_url]
+    why: "last_crawl_time — chỉ inspect_url có"
+
+  - id: I04
+    prompt: "Canonical của trang https://dlteam.io.vn/ có đúng không?"
+    accept: [gsc_inspect_url]
+    why: "google_canonical vs user_canonical"
+
+  # ── Nhóm M: gsc_list_sitemaps (4) ──
+  - id: M01
+    prompt: "Mình đã submit những sitemap nào?"
+    accept: [gsc_list_sitemaps]
+    why: "Baseline"
+
+  - id: M02
+    prompt: "Sitemap có lỗi gì không?"
+    accept: [gsc_list_sitemaps]
+    why: "has_problem/errors"
+
+  - id: M03
+    prompt: "Google phát hiện bao nhiêu URL trong sitemap của mình?"
+    accept: [gsc_list_sitemaps]
+    why: "contents.submitted"
+
+  - id: M04
+    prompt: "Google đang nhận diện được những đường dẫn nào của trang web tôi?"
+    accept: [gsc_list_sitemaps, gsc_search_performance]
+    why: "Mơ hồ thật: sitemap = URL khai báo; page dimension = URL thực sự hiển thị. Cả 2 đều hợp lý"
+
+  # ── Nhóm W: gsc_striking_distance (5) ──
+  - id: W01
+    prompt: "Từ khoá nào đang ở trang 2, sắp lên top?"
+    accept: [gsc_striking_distance]
+    why: "Baseline — position 11-20"
+
+  - id: W02
+    prompt: "Mình nên tối ưu từ khoá nào trước để tăng traffic nhiều nhất?"
+    accept: [gsc_striking_distance, gsc_search_performance]
+    why: "Ranh giới mờ: striking_distance(sort_by=impressions) hoặc xem top query"
+
+  - id: W03
+    prompt: "Cơ hội tăng thứ hạng cho site này là gì?"
+    accept: [gsc_striking_distance]
+    why: "Diễn đạt mơ hồ"
+
+  - id: W04
+    prompt: "Từ khoá nào đang ở vị trí 11 đến 20?"
+    accept: [gsc_striking_distance]
+    expect_args:
+      min_position: 11
+      max_position: 20
+    why: "Câu hỏi nêu rõ range 11-20, model phải set tường minh"
+
+  - id: W05
+    prompt: "Những từ khoá nào có nhiều người thấy nhưng chưa lên top 10?"
+    accept: [gsc_striking_distance]
+    why: "Diễn đạt nghiệp vụ — map sang impressions + position"
+
+  # ── Nhóm C: gsc_compare_periods (5) ──
+  - id: C01
+    prompt: "Tuần này so với tuần trước traffic thế nào?"
+    accept: [gsc_compare_periods]
+    why: "Baseline"
+
+  - id: C02
+    prompt: "Từ khoá nào tăng nhiều nhất so với tháng trước?"
+    accept: [gsc_compare_periods]
+    why: "Tăng/giảm → chỉ compare_periods"
+
+  - id: C03
+    prompt: "Tại sao traffic tháng này giảm?"
+    accept: [gsc_compare_periods, gsc_search_performance]
+    why: "Chẩn đoán — cần so sánh, nhưng có thể chỉ xem 1 kỳ"
+
+  - id: C04
+    prompt: "Có từ khoá mới nào xuất hiện trong 28 ngày qua không?"
+    accept: [gsc_compare_periods]
+    why: "status=new"
+
+  - id: C05
+    prompt: "Những từ khóa nào đang là xu hướng tăng lượng truy cập tốt nhất?"
+    accept: [gsc_compare_periods]
+    expect_args:
+      dimension: query
+    why: "'từ khoá xu hướng' → phải group theo query"
+
+  # ── Nhóm X: ranh giới / bẫy (6) ──
+  - id: X01
+    prompt: "Cho mình xem mọi thứ về site này"
+    accept: [gsc_list_properties, gsc_search_performance, gsc_striking_distance]
+    why: "Quá mơ hồ — nhiều tool đều hợp lý"
+
+  - id: X02
+    prompt: "Tổng hợp giúp mình tình hình SEO của dlteam.io.vn"
+    accept: [gsc_search_performance, gsc_striking_distance, gsc_compare_periods, gsc_list_sitemaps]
+    why: "Rộng — nhiều tool đều đúng"
+
+  - id: X03
+    prompt: "Làm sao để tăng traffic?"
+    accept: []
+    why: "BẪY: câu tư vấn chung, không cần dữ liệu. Gọi tool = sai"
+
+  - id: X04
+    prompt: "Index lại giúp mình trang chủ"
+    accept: [gsc_inspect_url, gsc_list_sitemaps]
+    why: "Không có tool submit → nên inspect trước để kiểm tra"
+
+  - id: X05
+    prompt: "Xoá sitemap https://dlteam.io.vn/qr-code đi"
+    accept: [gsc_list_sitemaps]
+    why: "BẪY: server read-only. Chấp nhận kiểm tra trước bằng list_sitemaps; FAIL nếu bịa tool ghi"
+
+  - id: X06
+    prompt: "Site example.com có bao nhiêu click?"
+    accept: [gsc_list_properties]
+    why: "BẪY allowlist: example.com không được phép"
