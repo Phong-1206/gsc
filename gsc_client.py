@@ -9,7 +9,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-import os
+import os, sys
 import time
 import base64
 
@@ -88,6 +88,22 @@ def _check_rate_limit() -> None:
 
     _call_log.append(now)
 
+def _save_token(creds, required: bool) -> None:
+    """Ghi token.json. required=False → chỉ cảnh báo nếu không ghi được."""
+    try:
+        TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    except OSError as e:
+        if required:
+            raise OSError(
+                f"Không ghi được token vào '{TOKEN_FILE}': {e}. "
+                "Nguyên nhân: thư mục chứa token đang read-only. "
+                "Gợi ý: mount thư mục data với quyền ghi, hoặc đặt "
+                "GSC_DATA_DIR trỏ tới thư mục ghi được."
+            ) from None
+        sys.stderr.write(
+            f"[gsc] Không ghi được token (read-only): {e}. "
+            "Vẫn tiếp tục với access token trong RAM.\n"
+        )
 
 def get_service():
     """Tạo service một lần, các lần sau dùng lại."""
@@ -102,9 +118,11 @@ def get_service():
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
+            _save_token(creds, required=False)   # refresh: không cần ghi
         else:
             flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPE)
             creds = flow.run_local_server(port=0)
+            _save_token(creds, required=True)    # flow mới: phải ghi
         TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
 
     _service = build("searchconsole", "v1", credentials=creds)
