@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+# Bí mật — KHÔNG BAO GIỜ vào image
+.env
+client_secret.json
+token.json
+service-account.json
+*credentials*.json
+
+# Không cần cho runtime
+eval/
+step*.py
+*.log
+.git/
+.vscode/
+.idea/
+README.md

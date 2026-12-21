@@ -1,0 +1,14 @@
+services:
+  gsc-mcp:
+    build: .
+    image: gsc-mcp:latest
+    stdin_open: true      # BẮT BUỘC — giữ stdin mở cho JSON-RPC
+    tty: false
+    environment:
+      GSC_SITE_URLS: sc-domain:dlteam.io.vn
+      GSC_CACHE_TTL: "900"
+      GSC_RATE_MAX_CALLS: "30"
+      GSC_LOG_LEVEL: INFO
+      GSC_DATA_DIR: /data
+    volumes:
+      - ./data:/data:ro   # client_secret.json + token.json, read-only

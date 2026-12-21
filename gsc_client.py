@@ -14,8 +14,10 @@ import time
 import base64
 
 BASE_DIR = Path(__file__).resolve().parent
-CLIENT_SECRET = BASE_DIR / "client_secret.json"
-TOKEN_FILE = BASE_DIR / "token.json"
+DATA_DIR = Path(os.environ.get("GSC_DATA_DIR", str(BASE_DIR)))
+
+CLIENT_SECRET = DATA_DIR / "client_secret.json"
+TOKEN_FILE = DATA_DIR / "token.json"
 SCOPE = ["https://www.googleapis.com/auth/webmasters.readonly"]
 
 GSC_TZ = ZoneInfo("America/Los_Angeles")
