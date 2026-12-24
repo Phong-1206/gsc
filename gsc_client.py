@@ -126,10 +126,18 @@ def get_service():
             creds.refresh(Request())
             _save_token(creds, required=False)   # refresh: không cần ghi
         else:
-            flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPE)
-            creds = flow.run_local_server(port=0)
-            _save_token(creds, required=True)    # flow mới: phải ghi
-        TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+            raise RuntimeError(
+                f"Không dùng được token: '{TOKEN_FILE}' thiếu refresh_token "
+                "hoặc không hợp lệ. "
+                "OAuth flow KHÔNG chạy được trong container (không có browser). "
+                "Gợi ý: chạy 'python gsc_auth.py' trên HOST rồi copy token.json "
+                "sang data/token.json, sau đó restart server."
+            )
+        # else:
+        #     flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPE)
+        #     creds = flow.run_local_server(port=0)
+        #     _save_token(creds, required=True)    # flow mới: phải ghi
+        # TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
 
     _service = build("searchconsole", "v1", credentials=creds)
     _mtime_loaded = TOKEN_FILE.stat().st_mtime   # đọc LẠI sau refresh
