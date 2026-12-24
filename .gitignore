@@ -1,5 +1,8 @@
 .venv/
 .env
+logs
+step_test
+auth
 client_secret.json
 service-account.json
 token.json

@@ -1,2 +1,0 @@
-2026-12-19 15:10:03,697 INFO tool=gsc_search_performance ms=929 bytes=380 ok=True args=cursor,days,dimension,limit,site_url site_url=sc-domain:dlteam.io.vn
-2026-12-19 15:10:03,700 WARNING tool=gsc_search_performance ms=0 ok=False err=ValueError site_url=sc-domain:example.com

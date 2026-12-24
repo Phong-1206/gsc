@@ -1,6 +1,6 @@
 # GSC MCP Server
 
-MCP server cho **Google Search Console** — cho phép AI agent (Claude Code, Cursor, Codex, Hermes...) truy vấn dữ liệu SEO bằng ngôn ngữ tự nhiên.
+**Google Search Console** MCP Server cho phép AI agent (Claude Code, Cursor, Codex, Hermes...) truy vấn dữ liệu SEO bằng ngôn ngữ tự nhiên.
 
 *   **Read-only hoàn toàn**: không có tool ghi, xoá, submit hay request indexing. Mọi tool đều khai báo `readOnlyHint: true`.
     
@@ -15,7 +15,7 @@ MCP server cho **Google Search Console** — cho phép AI agent (Claude Code, Cu
 
 ## Trạng thái dự án
 
-**Phiên bản hiện tại:** v1 — **End-to-End PASS** (đã test thật với Docker, HTTP client và agent Hermes).
+**Phiên bản hiện tại:** v1 — **End-to-End PASS** (đã test thật với Docker, HTTP client).
 | Hạng mục | Trạng thái |
 | --- | --- |
 | 6 tool read-only (Search Console API v1 / webmasters v3) | Hoàn thành |
@@ -27,12 +27,6 @@ MCP server cho **Google Search Console** — cho phép AI agent (Claude Code, Cu
 | Đóng gói Docker + mount `/data:ro` + fail-fast khi thiếu `refresh_token` | Hoàn thành |
 | Auth CLI headed-headless (`gsc_auth.py`) + tự reload token qua `mtime` | Hoàn thành |
 | Streamable HTTP (`:3690/mcp`) + health check (`GET /health`) | Hoàn thành |
-| Auth cho HTTP public (Basic Auth / Cloudflare Access / Bearer) | Chưa làm — cần trước khi public |
-| Test concurrency nhiều request song song (đo blocking event loop) | Chưa làm |
-| Tool `gsc_low_ctr_queries` (filter query CTR thấp, impressions cao) | Kế hoạch |
-| Mở rộng `expect_args` trong eval (hiện 5/34 case) | Kế hoạch |
-| Auto-scan port trên host (3690 → 3691...) | Kế hoạch |
-| Migrate lên MCP Python SDK v2 (`MCPServer`, `structuredContent`) | Kế hoạch |
 
 > **Lưu ý về version SDK:** dự án hiện ghim `mcp>=1.10,<2` (protocol era `2025-11-25`). SDK v2 đổi `FastMCP` → `MCPServer` và chuyển field sang `snake_case`.
 
@@ -421,7 +415,7 @@ gsc-mcp/
 │   ├── golden_set.yaml  # 34 case đánh giá chọn tool & tham số
 │   ├── run_eval.py      # chạy eval (0 quota GSC)
 │   └── requirements.txt
-├── data/                # KHÔNG commit — mount vào /data:ro
+├── data/                
 │   ├── client_secret.json
 │   └── token.json
 ├── Dockerfile
@@ -436,4 +430,4 @@ gsc-mcp/
 
 ## Đóng góp & giấy phép
 
-Dự án phát hành theo giấy phép **MIT** — miễn phí cho cộng đồng sử dụng, fork, chỉnh sửa và mở rộng. Mọi Pull Request và Issue đều được hoan nghênh.
+Dự án phát hành theo giấy phép **MIT** - [LICENSE](LICENSE) miễn phí cho cộng đồng sử dụng, fork, chỉnh sửa và mở rộng. Mọi Pull Request và Issue đều được ủng hộ.
