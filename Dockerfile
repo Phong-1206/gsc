@@ -11,10 +11,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY gsc_client.py gsc_derived.py server_gsc.py ./
 
-# Thư mục chứa secret và token — luôn mount, KHÔNG copy vào image
 VOLUME ["/data"]
 
 ENV GSC_DATA_DIR=/data
 
-# stdio transport: đọc/ghi qua stdin/stdout
+# Chỉ có ý nghĩa khi GSC_TRANSPORT=http
+EXPOSE 3690
+
 ENTRYPOINT ["python", "server_gsc.py"]

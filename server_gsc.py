@@ -16,6 +16,8 @@ import logging
 import os
 import sys
 import time
+import inspect
+
 
 
 # ── Logging: LUÔN ra stderr, KHÔNG BAO GIỜ ra stdout ──
@@ -74,6 +76,66 @@ _allowed_cache: list[str] | None = None
 
 MAX_CONTENT_CHARS = int(os.environ.get("GSC_MAX_CONTENT_CHARS", "12000"))
 DERIVED_FETCH_LIMIT = 500
+
+# ── Transport: stdio (mặc định) hoặc http ──
+TRANSPORT = os.environ.get("GSC_TRANSPORT", "stdio").strip().lower()
+HTTP_HOST = os.environ.get("GSC_HTTP_HOST", "0.0.0.0").strip()
+HTTP_PORT = int(os.environ.get("GSC_HTTP_PORT", "3690"))
+HTTP_PATH = os.environ.get("GSC_HTTP_PATH", "/mcp").strip()
+
+def _make_mcp() -> FastMCP:
+    """Tạo FastMCP, chỉ set host/port khi transport=http (giữ stdio y nguyên)."""
+    if TRANSPORT != "http":
+        return FastMCP("gsc")
+
+    want = {"host": HTTP_HOST, "port": HTTP_PORT, "streamable_http_path": HTTP_PATH}
+    sig = inspect.signature(FastMCP.__init__)
+    kwargs = {k: v for k, v in want.items() if k in sig.parameters}
+
+    obj = FastMCP("gsc", **kwargs) if kwargs else FastMCP("gsc")
+
+    # Fallback: version cũ không nhận qua constructor → set qua .settings
+    settings = getattr(obj, "settings", None)
+    if settings is not None:
+        for k, v in want.items():
+            if k not in kwargs and hasattr(settings, k):
+                setattr(settings, k, v)
+
+    return obj
+mcp = _make_mcp()
+
+
+def _banner() -> None:
+    """In thông tin khởi động ra STDERR — stdout là kênh JSON-RPC."""
+    w = sys.stderr.write
+
+    sites = os.environ.get("GSC_SITE_URLS", "").strip() or "(trống = allowlist TẮT)"
+
+    try:
+        age_h = (time.time() - gsc_client.TOKEN_FILE.stat().st_mtime) / 3600
+        token_info = f"{gsc_client.TOKEN_FILE} ({age_h:.1f}h tuổi)"
+    except OSError:
+        token_info = f"{gsc_client.TOKEN_FILE} (KHÔNG TÌM THẤY — chạy gsc_auth.py)"
+
+    w("\n" + "=" * 68 + "\n")
+    w(f"[gsc] transport : {TRANSPORT}\n")
+    if TRANSPORT == "http":
+        w(f"[gsc] endpoint  : http://127.0.0.1:{HTTP_PORT}{HTTP_PATH}\n")
+        w(f"[gsc] bind      : {HTTP_HOST}:{HTTP_PORT}\n")
+    w(f"[gsc] sites     : {sites}\n")
+    w(f"[gsc] tools     : {len(mcp._tool_manager._tools)}\n")
+    w(f"[gsc] token     : {token_info}\n")
+    w(f"[gsc] cache     : TTL {os.environ.get('GSC_CACHE_TTL', '900')}s\n")
+    w(
+        f"[gsc] rate      : {os.environ.get('GSC_RATE_MAX_CALLS', '30')} "
+        f"/ {os.environ.get('GSC_RATE_WINDOW_SECONDS', '60')}s\n"
+    )
+
+    if not os.environ.get("GSC_SITE_URLS", "").strip():
+        w("\n[gsc] CẢNH BÁO: GSC_SITE_URLS trống → agent chạm được MỌI property\n")
+        w("      mà tài khoản có quyền. Rất nguy hiểm với HTTP transport.\n")
+
+    w("=" * 68 + "\n\n")
 
 
 def allowed_sites() -> list[str]:
@@ -386,5 +448,52 @@ def trim_rows(data: dict) -> dict:
         ),
     }
 
+
+
+def _run_http() -> None:
+    """Chạy HTTP server + route /health trên cùng app Starlette."""
+    factory = getattr(mcp, "streamable_http_app", None)
+
+    if factory is None:
+        sys.stderr.write(
+            "[gsc] SDK không có streamable_http_app() → /health không khả dụng.\n"
+            "      Chạy mcp.run(transport='streamable-http') thuần.\n"
+        )
+        mcp.run(transport="streamable-http")
+        return
+
+    from starlette.responses import JSONResponse
+    import uvicorn
+
+    app = factory()
+
+    async def health(_request):
+        payload = gsc_client.health()
+        payload["transport"] = "http"
+        payload["port"] = HTTP_PORT
+        payload["tools"] = len(mcp._tool_manager._tools)
+        return JSONResponse(payload)
+
+    app.add_route("/health", health, methods=["GET"])
+    sys.stderr.write(f"[gsc] /health  : http://{'127.0.0.1' if HTTP_HOST == '0.0.0.0' else HTTP_HOST}:{HTTP_PORT}/health\n")
+
+    try:
+        uvicorn.run(app, host=HTTP_HOST, port=HTTP_PORT, log_level="warning")
+    except OSError as e:
+        sys.stderr.write(
+            f"\n[gsc] LỖI: không bind được {HTTP_HOST}:{HTTP_PORT} — {e}\n"
+            f"      Kiểm tra: ss -tlnp | grep {HTTP_PORT}\n\n"
+        )
+        sys.exit(2)
+
+
 if __name__ == "__main__":
-    mcp.run()
+
+
+    _banner()
+
+    if TRANSPORT == "http":
+        log.info("Khởi động HTTP server tại %s:%d%s", HTTP_HOST, HTTP_PORT, HTTP_PATH)
+        _run_http()
+    else:
+        mcp.run(transport="stdio")

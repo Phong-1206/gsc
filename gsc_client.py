@@ -1,6 +1,6 @@
 """Lớp gọi Google Search Console API. Không biết gì về MCP."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,7 @@ from googleapiclient.errors import HttpError
 import os, sys
 import time
 import base64
+import json
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("GSC_DATA_DIR", str(BASE_DIR)))
@@ -22,10 +23,13 @@ SCOPE = ["https://www.googleapis.com/auth/webmasters.readonly"]
 
 GSC_TZ = ZoneInfo("America/Los_Angeles")
 DATA_LAG_DAYS = 3
+TOKEN_LIFETIME_DAYS = int(os.environ.get("GSC_REFRESH_TOKEN_LIFETIME_DAYS", "7"))
+
 
 _service = None
 _cache: dict[str, tuple[float, object]] = {}
 _call_log: list[float] = []
+_mtime_loaded: float | None = None     # biến module-level mới
 
 def _cache_ttl() -> int:
     """0 = tắt cache."""
@@ -107,8 +111,10 @@ def _save_token(creds, required: bool) -> None:
 
 def get_service():
     """Tạo service một lần, các lần sau dùng lại."""
-    global _service
-    if _service is not None:
+    global _service, _mtime_loaded
+    mtime_now = TOKEN_FILE.stat().st_mtime
+
+    if _service is not None and mtime_now == _mtime_loaded:
         return _service
 
     creds = None
@@ -126,6 +132,7 @@ def get_service():
         TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
 
     _service = build("searchconsole", "v1", credentials=creds)
+    _mtime_loaded = TOKEN_FILE.stat().st_mtime   # đọc LẠI sau refresh
     return _service
 
 
@@ -341,4 +348,93 @@ def list_sitemaps(site_url: str) -> dict:
         "site_url": site_url,
         "count": len(sitemaps),
         "sitemaps": sitemaps,
+    }
+
+
+def health() -> dict:
+    """Trạng thái server. Không gọi Google API. Dùng cho GET /health."""
+    now = datetime.now(timezone.utc)
+    warnings: list[str] = []
+
+    # ── token ──
+    token: dict = {"path": str(TOKEN_FILE), "exists": TOKEN_FILE.exists()}
+
+    if token["exists"]:
+        try:
+            mtime = datetime.fromtimestamp(TOKEN_FILE.stat().st_mtime, tz=timezone.utc)
+            token["file_mtime"] = mtime.isoformat()
+            token["hours_since_auth"] = round((now - mtime).total_seconds() / 3600, 1)
+
+            data = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+            token["has_refresh_token"] = bool(data.get("refresh_token"))
+            token["scopes"] = data.get("scopes", [])
+
+            exp_raw = data.get("expiry")
+            if exp_raw:
+                try:
+                    exp = datetime.fromisoformat(str(exp_raw).replace("Z", "+00:00"))
+                    if exp.tzinfo is None:
+                        exp = exp.replace(tzinfo=timezone.utc)
+                    delta_s = (exp - now).total_seconds()
+                    token["access_expires_at"] = exp.isoformat()
+                    token["access_expires_in_seconds"] = int(delta_s)
+                    token["access_expired"] = delta_s <= 0
+                except ValueError:
+                    token["access_expires_at"] = None
+                    token["access_expires_in_seconds"] = None
+
+            if TOKEN_LIFETIME_DAYS > 0:
+                est = mtime + timedelta(days=TOKEN_LIFETIME_DAYS)
+                left_h = (est - now).total_seconds() / 3600
+                token["refresh_expires_at_estimate"] = est.isoformat()
+                token["refresh_expires_in_hours_estimate"] = round(left_h, 1)
+                token["refresh_expiry_is_estimate"] = True
+                token["refresh_expiry_note"] = (
+                    f"ƯỚC LƯỢNG: mtime + {TOKEN_LIFETIME_DAYS} ngày (app Testing). "
+                    "Google không công bố hạn refresh_token."
+                )
+                if left_h <= 0:
+                    warnings.append("refresh token có thể ĐÃ HẾT HẠN — chạy gsc_auth.py")
+                elif left_h <= 24:
+                    warnings.append(
+                        f"refresh token sắp hết hạn (~{left_h:.0f}h) — chạy gsc_auth.py"
+                    )
+
+            if not token["has_refresh_token"]:
+                warnings.append("token.json KHÔNG có refresh_token — chạy gsc_auth.py")
+
+        except (OSError, json.JSONDecodeError) as e:
+            token["error"] = f"{type(e).__name__}: {e}"
+            warnings.append(f"Không đọc được token.json: {e}")
+    else:
+        warnings.append("token.json KHÔNG tồn tại — chạy gsc_auth.py")
+
+    # ── sites ──
+    raw = os.environ.get("GSC_SITE_URLS", "").strip()
+    sites = [s.strip() for s in raw.split(",") if s.strip()]
+    if not sites:
+        warnings.append("GSC_SITE_URLS trống — allowlist TẮT, agent chạm được mọi property")
+
+    # ── cache / rate ──
+    ttl = _cache_ttl()
+    max_calls = _rate_limit_max()
+    window = _rate_limit_window()
+    cutoff = now.timestamp() - window
+
+    return {
+        "status": "ok" if not warnings else "warning",
+        "sites": sites,
+        "token": token,
+        "cache": {
+            "enabled": ttl > 0,
+            "entries": len(_cache),
+            "ttl_seconds": ttl,
+        },
+        "rate": {
+            "enabled": max_calls > 0,
+            "used_in_window": sum(1 for t in _call_log if t >= cutoff),
+            "limit": max_calls,
+            "window_seconds": window,
+        },
+        "warnings": warnings,
     }

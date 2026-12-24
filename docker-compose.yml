@@ -2,13 +2,28 @@ services:
   gsc-mcp:
     build: .
     image: gsc-mcp:latest
-    stdin_open: true      # BẮT BUỘC — giữ stdin mở cho JSON-RPC
-    tty: false
+    container_name: gsc-mcp
+    restart: unless-stopped
     environment:
+      GSC_TRANSPORT: http
+      GSC_HTTP_HOST: "0.0.0.0"
+      GSC_HTTP_PORT: "3690"
+      GSC_HTTP_PATH: /mcp
       GSC_SITE_URLS: sc-domain:dlteam.io.vn
       GSC_CACHE_TTL: "900"
       GSC_RATE_MAX_CALLS: "30"
+      GSC_RATE_WINDOW_SECONDS: "60"
+      GSC_REFRESH_TOKEN_LIFETIME_DAYS: "7"
       GSC_LOG_LEVEL: INFO
       GSC_DATA_DIR: /data
+    ports:
+      # CHỈ loopback của host — bảo mật ở tầng này
+      - "127.0.0.1:3690:3690"
     volumes:
-      - ./data:/data:ro   # client_secret.json + token.json, read-only
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3690/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
